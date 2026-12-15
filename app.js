@@ -27,6 +27,35 @@
   const totalPct = (p) => p.rate * p.days;
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  /* ---------------- photos (built from text parts in img/parts) ---------------- */
+  const photoUrls = {};
+  const imgSrc = (p) => photoUrls[p.id] || p.img;
+  async function loadPhotos() {
+    let any = false;
+    for (const p of PRODUCTS) {
+      try {
+        let b64 = "";
+        for (let n = 0; n < 12; n++) {
+          const r = await fetch(`img/parts/${p.id}.${n}.b64`);
+          if (!r.ok) break;
+          b64 += (await r.text()).trim();
+        }
+        if (!b64) continue;
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        photoUrls[p.id] = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+        any = true;
+      } catch (e) {}
+    }
+    if (any) {
+      const hero = document.querySelector(".hero-card img");
+      if (hero && photoUrls.excavator) hero.src = photoUrls.excavator;
+      render();
+      if (sheetPid) { const sp = product(sheetPid); if (sp) $("sheetProductImg").src = imgSrc(sp); }
+    }
+  }
+
   /* ---------------- state ---------------- */
   function freshState() { return { users: [], accounts: {}, session: null }; }
   function loadState() {
@@ -103,7 +132,7 @@
     const funded = Math.min(100, Math.round((p.raised / p.unit) * 100));
     return `<article class="product" data-id="${p.id}">
       <div class="product-img">
-        <img src="${p.img}" alt="${escapeHtml(p.name)}" loading="lazy" />
+        <img src="${imgSrc(p)}" alt="${escapeHtml(p.name)}" loading="lazy" />
         <span class="tag">${escapeHtml(p.tag)}</span>
         <span class="rate-badge">+${p.rate}% <small>/day</small></span>
       </div>
@@ -286,7 +315,7 @@
       const started = now - h.startedAt < DAY ? "today" : new Date(h.startedAt).toLocaleDateString("en-KE", { day: "numeric", month: "short" });
       return `<article class="holding">
         <div class="holding-top">
-          <img src="${p.img}" alt="${escapeHtml(p.name)}" />
+          <img src="${imgSrc(p)}" alt="${escapeHtml(p.name)}" />
           <div>
             <h3>${escapeHtml(p.name)}</h3>
             <p>Invested ${kes(h.principal)} · started ${started}</p>
@@ -350,7 +379,7 @@
     if (!p) return;
     const acc = account();
     sheetPid = pid;
-    $("sheetProductImg").src = p.img;
+    $("sheetProductImg").src = imgSrc(p);
     $("sheetProductImg").alt = p.name;
     $("sheetProductTag").textContent = p.tag;
     $("sheetProductName").textContent = p.name;
@@ -553,4 +582,5 @@
   /* ---------------- start ---------------- */
   if (!location.hash) location.hash = "#/";
   render();
+  void loadPhotos();
 })();
